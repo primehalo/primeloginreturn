@@ -2,7 +2,10 @@
 
 ## Synopsis
 
-Attempts to return users to the page they were at just prior to logging in and logging out.
+Prime Login Return attempts to send users back to the page they were viewing before logging in or out.
+
+- **phpBB 3.2.1 through 3.2.11** — The extension adds this behavior to the standard Login and Logout links.
+- **phpBB 3.3.x** — phpBB's standard Login link already returns users to the page they were viewing. The extension adds the same behavior after logout, which normally sends users to the board index.
 
 ## Installation
 

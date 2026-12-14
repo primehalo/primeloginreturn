@@ -19,7 +19,6 @@ class listener implements EventSubscriberInterface
 	protected $request;
 	protected $template;
 	protected $user;
-	protected $root_path;
 	protected $php_ext;
 
 	/**
@@ -30,7 +29,6 @@ class listener implements EventSubscriberInterface
 	* @param \phpbb\request\request 	$request		Request object
 	* @param \phpbb\template\template 	$template		Template object
 	* @param \phpbb\user				$user			User object
-	* @param $root_path					$root_path		phpBB root path
 	* @param $phpExt					$phpExt			php file extension
 	*/
 	public function __construct(
@@ -39,7 +37,6 @@ class listener implements EventSubscriberInterface
 		\phpbb\request\request $request,
 		\phpbb\template\template $template,
 		\phpbb\user $user,
-		$root_path,
 		$phpExt)
 	{
 		$this->config		= $config;
@@ -47,7 +44,6 @@ class listener implements EventSubscriberInterface
 		$this->request		= $request;
 		$this->template		= $template;
 		$this->user			= $user;
-		$this->root_path	= $root_path;
 		$this->php_ext		= $phpExt;
 	}
 
@@ -78,17 +74,22 @@ class listener implements EventSubscriberInterface
 		{
 			return;
 		}
-		if ($is_logged_in)
+
+		// phpBB 3.3 already adds the return URL to its login link.
+		$u_login_logout = $this->template->retrieve_var('U_LOGIN_LOGOUT');
+		if (!$u_login_logout)
 		{
-			$u_login_logout = append_sid("{$this->root_path}ucp.{$this->php_ext}", 'mode=logout', true, $this->user->session_id);
+			return;
 		}
-		else
+		$url_parts = $this->path_helper->get_url_parts(str_replace('&amp;', '&', $u_login_logout), false);
+		if (array_key_exists('redirect', $url_parts['params']))
 		{
-			$u_login_logout = append_sid("{$this->root_path}ucp.{$this->php_ext}", 'mode=login');
+			return;
 		}
+
 		$redirect = 'redirect=' . urlencode(str_replace('&amp;', '&', $this->build_url()));
-		$seperator = strpos($u_login_logout, '?') === false ? '?' : '&amp;';
-		$u_login_logout .= $seperator . $redirect;
+		$separator = strpos($u_login_logout, '?') === false ? '?' : '&amp;';
+		$u_login_logout .= $separator . $redirect;
 		$this->template->assign_var('U_LOGIN_LOGOUT', $u_login_logout);
 	}
 
@@ -128,12 +129,36 @@ class listener implements EventSubscriberInterface
 	*/
 	public function redirect($event)
 	{
-		$mode		= $this->request->variable('mode', '');
-		$redirect	= $this->request->variable('redirect', '');
-		$redirect	= str_replace('&amp;', '&', $redirect);
-		if ($mode === 'logout' && $redirect)
+		if (!self::ENABLE_LOGOUT || $this->user->page['page_name'] !== "ucp.{$this->php_ext}"
+			|| $this->request->variable('mode', '') !== 'logout')
 		{
-			$event['url'] = $redirect;
+			return;
 		}
+
+		$redirect = str_replace('&amp;', '&', $this->request->variable('redirect', ''));
+		if ($redirect === '')
+		{
+			return;
+		}
+
+		// Drop every leading "./" so the path is relative to the board root.
+		// An empty path left after this means the board root itself, e.g. "./?style=1".
+		while (strpos($redirect, './') === 0)
+		{
+			$redirect = substr($redirect, 2);
+		}
+
+		// Core has already validated its URL. Only replace it with a path under the board root.
+		$path = substr($redirect, 0, strcspn($redirect, '?#'));
+		$decoded_path = rawurldecode($path);
+		if (strpos($decoded_path, '/') === 0 || strpos($decoded_path, './') === 0
+			|| strpbrk($decoded_path, '\\:%;?#') !== false
+			|| preg_match('#(?:^|/)\.\. *(?:/|$)#', $decoded_path)
+			|| preg_match('/[\x00-\x1f\x7f]/', rawurldecode($redirect)))
+		{
+			return;
+		}
+
+		$event['url'] = generate_board_url() . '/' . $redirect;
 	}
 }
