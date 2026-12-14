@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto eol=lf
+
+# Keep CI and Git files out of release archives
+.github export-ignore
+.gitattributes export-ignore
